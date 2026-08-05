@@ -1,0 +1,71 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      EVOLUTION_API_URL: "http://evolution_api:8080"
+      EVOLUTION_API_APIKEY: "megumin_secret_key"
+    depends_on:
+      - evolution_api
+    networks:
+      - clinic_network
+    restart: unless-stopped
+
+  evolution_api:
+    image: evoapicloud/evolution-api:latest
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_URL: "http://localhost:8080"
+      AUTHENTICATION_API_KEY: "megumin_secret_key"
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: "postgresql"
+      DATABASE_CONNECTION_URI: "postgresql://evolution:evolution@postgres:5432/evolution"
+      DATABASE_CONNECTION_CLIENT_URL: "postgresql://evolution:evolution@postgres:5432/evolution"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: "redis://redis:6379"
+      CACHE_REDIS_PREFIX_KEY: "evolution"
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      DEL_INSTANCE: "5"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - clinic_network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - clinic_network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: evolution
+      POSTGRES_USER: evolution
+      POSTGRES_PASSWORD: evolution
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - clinic_network
+    restart: unless-stopped
+
+networks:
+  clinic_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
