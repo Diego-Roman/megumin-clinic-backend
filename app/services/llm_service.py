@@ -23,13 +23,20 @@ async def chat(messages: list[dict]) -> str:
 async def chat_with_tools(
     messages: list[dict],
     tools: list[dict],
+    tool_choice: str | dict = "auto",
 ) -> tuple[str | None, list[ChatCompletionMessageToolCall] | None]:
-    """Chat with tool calling. Returns (text_content, tool_calls); either may be None."""
+    """
+    Chat with tool calling. Returns (text_content, tool_calls); either may be None.
+
+    tool_choice values:
+      "auto"     — model decides (safe for any message, may skip tools)
+      "required" — model MUST call at least one tool (use when scheduling intent detected)
+    """
     response = await _client.chat.completions.create(
         model=_MODEL,
         messages=messages,
         tools=tools,
-        tool_choice="auto",
+        tool_choice=tool_choice,
     )
     choice = response.choices[0]
     return choice.message.content, choice.message.tool_calls

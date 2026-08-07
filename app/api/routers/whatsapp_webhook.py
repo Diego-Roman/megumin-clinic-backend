@@ -61,6 +61,22 @@ class EvolutionEvent(BaseModel):
 # Helpers
 # ---------------------------------------------------------------------------
 
+# Keywords that signal the patient intends to schedule, check or cancel.
+# When detected, tool_choice is set to "required" so the LLM cannot skip
+# the database lookup and hallucinate appointment times.
+_SCHEDULING_KEYWORDS: frozenset[str] = frozenset({
+    "cita", "turno", "horario", "hora", "agendar", "agenda", "reservar",
+    "disponib", "cancelar", "cancel", "cuando", "fecha", "mañana", "hoy",
+    "próximo", "proximo", "semana", "libre", "quiero", "puedo", "necesito",
+})
+
+
+def _has_scheduling_intent(text: str) -> bool:
+    """Returns True when the message likely involves scheduling or cancellation."""
+    lower = text.lower()
+    return any(kw in lower for kw in _SCHEDULING_KEYWORDS)
+
+
 def _extract_text(message: _MessageBody | None) -> str | None:
     if message is None:
         return None
@@ -155,11 +171,16 @@ async def _process_incoming_message(payload: EvolutionEvent) -> None:
     ]
 
     # 4. First LLM call — with tools enabled so the model can query/book appointments.
+    tool_choice = "required" if _has_scheduling_intent(patient_text) else "auto"
+    logger.info("[DIAG] tool_choice | phone=%s intent=%s", phone, tool_choice)
     try:
-        content, tool_calls = await chat_with_tools(messages, APPOINTMENT_TOOLS)
+        content, tool_calls = await chat_with_tools(messages, APPOINTMENT_TOOLS, tool_choice)
     except OpenAIError as exc:
         logger.error("AI (tools) failed for %s: %s", phone, exc)
         return
+
+    logger.info("[DIAG] LLM tool_calls | phone=%s called=%s names=%s",
+                phone, bool(tool_calls), [tc.function.name for tc in (tool_calls or [])])
 
     # 5. If the model wants to call a tool, execute it and get the final natural reply.
     if tool_calls:
